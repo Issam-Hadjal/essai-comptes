@@ -4,8 +4,8 @@ import { GeistSans } from "geist/font/sans";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Modèle Next.js",
-  description: "Point de départ des projets Next.js : à remplacer par l’objet du projet.",
+  title: "Essai Comptes",
+  description: "Un espace membre par email, puis par Google et Microsoft, pour essayer les comptes Better Auth.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
