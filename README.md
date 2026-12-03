@@ -14,7 +14,15 @@ npm run dev
 
 Puis ouvrir http://localhost:3000. Une page qui lit la base demande `DATABASE_URL`, que seul
 Vercel connaît : pour essayer le projet sur une base PGlite neuve, `npm run build`, puis
-`node scripts/e2e-server.mjs` (port 3000). Les tests :
+`node scripts/e2e-server.mjs` (port 3000). Les comptes demandent en plus leur adresse, une
+valeur d’essai pour le secret, et un dossier où les e-mails arrivent comme fichiers :
+
+```bash
+BETTER_AUTH_URL=http://localhost:3000 BETTER_AUTH_SECRET=essai-local-0123456789abcdef0123456789 \
+  MAIL_DIR=/tmp/essai-comptes-mails node scripts/e2e-server.mjs
+```
+
+Les tests :
 
 ```bash
 npm test

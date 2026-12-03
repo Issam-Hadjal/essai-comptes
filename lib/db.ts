@@ -8,11 +8,14 @@ import * as schema from "./schema";
 // PGlite database in the tests (lib/test-db.ts).
 export type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
-let client: Database | undefined;
+// One client per process. Next.js may load this file once per bundle (the pages, the
+// route handlers): they share it through globalThis, so the process opens one pool, and
+// the end-to-end tests' single connection is enough.
+const shared = globalThis as typeof globalThis & { __database?: Database };
 
 // The client, created at the first query: next build needs no database.
 export function db(): Database {
-  if (client) return client;
+  if (shared.__database) return shared.__database;
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is missing: no database is connected to this environment.");
   const pool = new Pool({
@@ -24,6 +27,6 @@ export function db(): Database {
   });
   // On Vercel, closes idle connections before the function is suspended; elsewhere, nothing.
   attachDatabasePool(pool);
-  client = drizzle({ client: pool, schema });
-  return client;
+  shared.__database = drizzle({ client: pool, schema });
+  return shared.__database;
 }

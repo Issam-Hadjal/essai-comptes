@@ -19,6 +19,8 @@ the pipeline, and deleted once the accounts kit is in kickoff.
   accessibility tests.
 - Storage: Postgres on Neon through Drizzle ORM 0.45 and `pg`; PGlite in the tests:
   see Storage.
+- Accounts: Better Auth 1.7, email and password, with emails sent by Resend: see
+  Accounts.
 - Fonts come from the `geist` package and ship with the page. Never
   `next/font/google`: it fetches from Google at build time.
 - Next.js has changed since your training data. When `node_modules/` is
@@ -151,6 +153,35 @@ Neon: they run on PGlite, a real Postgres inside the test process.
 - `vercel.json`, `drizzle.config.ts`, `lib/db.ts`, `lib/test-db.ts` and `scripts/`
   are the project's database setup: a change to them is the owner's decision.
 
+## Accounts
+Members sign up with an email address and a password, verify the address through an
+email before their first sign-in, and reset a forgotten password through an email.
+Better Auth 1.7 runs inside the application, on the project's database; Resend sends
+the emails. The interface and the emails address the member with "vous".
+
+- `lib/auth.ts` is the setup: `createAuth()`, and `auth()`, the application's instance.
+  Its routes live under `/api/auth` (`app/api/auth/[...all]/route.ts`). The forms call
+  them from the browser through `authClient` (`lib/auth-client.ts`), where the rate
+  limit applies. Calls made on the server with `auth().api` are not rate limited:
+  never use them for sign-in, sign-up or the password forms.
+- A page reads the signed-in member with `currentUser(back)` from `@/lib/current-user`,
+  inside a `<Suspense>`: without a valid session, the visitor goes to the sign-in page,
+  then back to `back`. A Server Action calls it too before it reads or writes a
+  member's data. A new reserved path is also listed in the `matcher` of `proxy.ts`,
+  which sends visitors without a session cookie to the sign-in page early.
+- A feature's data that belongs to a member has a `userId` column referencing
+  `user.id` with `onDelete: "cascade"`, and every query filters by the id that
+  `currentUser` returns, never by an id that comes from the browser.
+- The tables of Better Auth (`user`, `session`, `account`, `verification`,
+  `rate_limit`, in `lib/schema.ts`) are written by Better Auth only: a feature never
+  inserts, updates or deletes their rows.
+- Emails go through `mailer()` (`lib/email.ts`); the texts of the account emails are in
+  `lib/auth-emails.ts`. Tests never send: the unit tests give `createAuth` a mailer
+  that keeps the emails in memory (`lib/auth.test.ts`), and the end-to-end tests read
+  them as files (`e2e/mail.ts`), with a new address per test.
+- `lib/auth.ts`, `lib/current-user.ts`, `lib/email.ts`, `proxy.ts` and the `/api/auth`
+  route are the project's account setup: a change to them is the owner's decision.
+
 ## Verifying a change
 - The home page shows the title.
 - What a page saves is still there after a reload, on the `dev` preview and its copy
@@ -159,6 +190,8 @@ Neon: they run on PGlite, a real Postgres inside the test process.
   input.
 - `npm run test:e2e` renders every page in a real browser and checks its
   accessibility.
+- Signing up, verifying the address through the email, signing in and resetting the
+  password still work on the `dev` preview.
 
 ## Do not touch
 - Generated, never edited by hand, never committed: `.next/`, `node_modules/`,
@@ -171,7 +204,13 @@ Neon: they run on PGlite, a real Postgres inside the test process.
 `DATABASE_URL_UNPOOLED` (the migrations, at build time), among the variables of the
 Neon integration: Vercel sets them for production and for the `dev` preview, each
 pointing to its own database. Never in the repository, a `.env` file or a test: the
-tests run on PGlite and need none. Adding another variable is a change of its own:
+tests run on PGlite and need none.
+
+`BETTER_AUTH_SECRET` signs the sessions, and `RESEND_API_KEY` lets Resend send the
+emails: the owner sets them in Vercel, for production and the previews, and nobody
+reads them back. The tests use fixed test values instead (`lib/auth.test.ts`,
+`playwright.config.ts`). `MAIL_FROM` replaces Resend's test sender once a domain of
+the owner is verified in Resend. Adding another variable is a change of its own:
 its value would live in the Vercel project, and `.env.example` would list its name
 with an empty value.
 
