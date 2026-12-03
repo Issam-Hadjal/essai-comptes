@@ -2,11 +2,18 @@ import type { ReactNode } from "react";
 
 // The pieces the account forms share: a labelled field and the two messages.
 
-export const inputClass =
-  "mt-1 block w-full rounded-md border border-zinc-400 bg-white px-3 py-2 text-zinc-900 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100";
+// An input without its top margin: the password input sits in a box of its own.
+export const fieldClass =
+  "block w-full rounded-md border border-zinc-400 bg-white px-3 py-2 text-zinc-900 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100";
+
+export const inputClass = `mt-1 ${fieldClass}`;
 
 export const buttonClass =
   "mt-6 rounded-md bg-zinc-900 px-4 py-2 font-medium text-white hover:bg-zinc-700 disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300";
+
+// « Continuer avec Google » and its kind: the same width as the form, outlined.
+export const secondaryButtonClass =
+  "w-full rounded-md border border-zinc-400 bg-white px-4 py-2 font-medium text-zinc-900 hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800";
 
 export function Field({
   id,

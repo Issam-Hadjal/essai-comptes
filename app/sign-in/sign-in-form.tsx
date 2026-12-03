@@ -3,13 +3,18 @@
 import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ErrorMessage, Field, SuccessMessage, buttonClass, inputClass } from "@/components/auth-form";
+import { PasswordInput } from "@/components/password-input";
+import { SocialSignIn } from "@/components/social-sign-in";
 import { authClient } from "@/lib/auth-client";
-import { errorMessage, safeNext } from "@/lib/auth-ui";
+import { errorMessage, oauthErrorMessage, safeNext, type Provider } from "@/lib/auth-ui";
 
 type State = { kind: "idle" } | { kind: "pending" } | { kind: "error"; message: string } | { kind: "signed-in" };
 
-export function SignInForm() {
-  const next = safeNext(useSearchParams().get("next"));
+export function SignInForm({ providers }: { providers: Provider[] }) {
+  const params = useSearchParams();
+  const next = safeNext(params.get("next"));
+  // A sign-in by Google or Microsoft that failed comes back here with ?error=….
+  const oauthError = oauthErrorMessage(params.get("error"));
   const [state, setState] = useState<State>({ kind: "idle" });
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -39,24 +44,21 @@ export function SignInForm() {
   }
 
   return (
-    <form onSubmit={submit} className="mt-6">
-      <Field id="email" label="Adresse e-mail">
-        <input id="email" name="email" type="email" autoComplete="email" required className={inputClass} />
-      </Field>
-      <Field id="password" label="Mot de passe">
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          className={inputClass}
-        />
-      </Field>
-      {state.kind === "error" ? <ErrorMessage>{state.message}</ErrorMessage> : null}
-      <button type="submit" className={buttonClass} disabled={state.kind === "pending"}>
-        {state.kind === "pending" ? "Connexion…" : "Se connecter"}
-      </button>
-    </form>
+    <>
+      {oauthError && state.kind === "idle" ? <ErrorMessage>{oauthError}</ErrorMessage> : null}
+      <SocialSignIn providers={providers} next={next} />
+      <form onSubmit={submit} className="mt-6">
+        <Field id="email" label="Adresse e-mail">
+          <input id="email" name="email" type="email" autoComplete="email" required className={inputClass} />
+        </Field>
+        <Field id="password" label="Mot de passe">
+          <PasswordInput id="password" name="password" autoComplete="current-password" required />
+        </Field>
+        {state.kind === "error" ? <ErrorMessage>{state.message}</ErrorMessage> : null}
+        <button type="submit" className={buttonClass} disabled={state.kind === "pending"}>
+          {state.kind === "pending" ? "Connexion…" : "Se connecter"}
+        </button>
+      </form>
+    </>
   );
 }

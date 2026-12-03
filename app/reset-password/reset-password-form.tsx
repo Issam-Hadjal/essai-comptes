@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { ErrorMessage, Field, SuccessMessage, buttonClass, inputClass } from "@/components/auth-form";
+import { ErrorMessage, Field, SuccessMessage, buttonClass } from "@/components/auth-form";
+import { PasswordInput } from "@/components/password-input";
 import { authClient } from "@/lib/auth-client";
-import { PASSWORD_MIN_LENGTH, errorMessage } from "@/lib/auth-ui";
+import { PASSWORDS_DIFFER, PASSWORD_MIN_LENGTH, errorMessage } from "@/lib/auth-ui";
 
 type State = { kind: "idle" } | { kind: "pending" } | { kind: "error"; message: string } | { kind: "done" };
 
@@ -35,7 +36,13 @@ export function ResetPasswordForm() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const newPassword = String(new FormData(event.currentTarget).get("password") ?? "");
+    const form = new FormData(event.currentTarget);
+    const newPassword = String(form.get("password") ?? "");
+    // The two passwords are compared here, before anything is sent.
+    if (newPassword !== String(form.get("passwordConfirmation") ?? "")) {
+      setState({ kind: "error", message: PASSWORDS_DIFFER });
+      return;
+    }
     setState({ kind: "pending" });
     const { error } = await authClient.resetPassword({ newPassword, token: token ?? "" });
     setState(error ? { kind: "error", message: errorMessage(error) } : { kind: "done" });
@@ -57,16 +64,24 @@ export function ResetPasswordForm() {
   return (
     <form onSubmit={submit} className="mt-6">
       <Field id="password" label="Nouveau mot de passe" hint={`${PASSWORD_MIN_LENGTH} caractères au moins.`}>
-        <input
+        <PasswordInput
           id="password"
           name="password"
-          type="password"
           autoComplete="new-password"
           required
           minLength={PASSWORD_MIN_LENGTH}
           maxLength={128}
           aria-describedby="password-hint"
-          className={inputClass}
+        />
+      </Field>
+      <Field id="password-confirmation" label="Confirmez le mot de passe">
+        <PasswordInput
+          id="password-confirmation"
+          name="passwordConfirmation"
+          autoComplete="new-password"
+          required
+          minLength={PASSWORD_MIN_LENGTH}
+          maxLength={128}
         />
       </Field>
       {state.kind === "error" ? <ErrorMessage>{state.message}</ErrorMessage> : null}

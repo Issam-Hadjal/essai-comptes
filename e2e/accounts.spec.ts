@@ -21,15 +21,16 @@ async function signUp(page: Page, email: string) {
   await page.goto("/sign-up");
   await page.getByLabel("Votre nom").fill("Ada");
   await page.getByLabel("Adresse e-mail").fill(email);
-  await page.getByLabel("Mot de passe").fill(PASSWORD);
+  await page.getByLabel("Mot de passe", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Confirmez le mot de passe", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(page.getByRole("main").getByRole("status")).toContainText("C’est presque fini");
 }
 
 async function signIn(page: Page, email: string, password = PASSWORD) {
   await page.getByLabel("Adresse e-mail").fill(email);
-  await page.getByLabel("Mot de passe").fill(password);
-  await page.getByRole("button", { name: "Se connecter" }).click();
+  await page.getByLabel("Mot de passe", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Se connecter", exact: true }).click();
 }
 
 test("signs up, verifies the address through the email, sees the account, signs out", async ({ page }) => {
@@ -94,7 +95,8 @@ test("a forgotten password is changed through the email", async ({ page }) => {
   await page.goto(await linkInEmail(email, "Réinitialisez votre mot de passe"));
   await expect(page).toHaveURL(/\/reset-password\?token=/);
   await expectAccessible(page);
-  await page.getByLabel("Nouveau mot de passe").fill("un tout nouveau mot de passe");
+  await page.getByLabel("Nouveau mot de passe", { exact: true }).fill("un tout nouveau mot de passe");
+  await page.getByLabel("Confirmez le mot de passe", { exact: true }).fill("un tout nouveau mot de passe");
   await page.getByRole("button", { name: "Enregistrer le mot de passe" }).click();
   await expect(page.getByRole("main").getByRole("status")).toContainText("Votre mot de passe est changé");
   await page.getByRole("link", { name: "Se connecter" }).click();
@@ -108,4 +110,36 @@ test("a wrong or used link says so, and offers a new one", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Demander un nouveau lien" })).toBeVisible();
   await page.goto("/email-verified?error=TOKEN_EXPIRED");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("expiré");
+});
+
+test("the password shows at the press of the eye, and hides again when the form is sent", async ({ page }) => {
+  await page.goto("/sign-in");
+  const password = page.getByLabel("Mot de passe", { exact: true });
+  await password.fill("pas le bon mot de passe");
+  await expect(password).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Afficher le mot de passe" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await page.getByLabel("Adresse e-mail").fill(newAddress());
+  await page.getByRole("button", { name: "Se connecter", exact: true }).click();
+  await expect(password).toHaveAttribute("type", "password");
+});
+
+test("sign-up refuses two different passwords, before sending anything", async ({ page }) => {
+  await page.goto("/sign-up");
+  await page.getByLabel("Votre nom").fill("Ada");
+  await page.getByLabel("Adresse e-mail").fill(newAddress());
+  await page.getByLabel("Mot de passe", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Confirmez le mot de passe", { exact: true }).fill("un autre mot de passe");
+  await page.getByRole("button", { name: "Créer mon compte" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Les deux mots de passe ne correspondent pas.");
+});
+
+test("Google and Microsoft are offered, and a failure of theirs is explained", async ({ page }) => {
+  // The provider keys of playwright.config.ts are fake: the buttons are not pressed.
+  await page.goto("/sign-in?error=account_not_linked");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Un compte existe déjà avec cette adresse");
+  await expect(page.getByRole("button", { name: "Continuer avec Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuer avec Microsoft" })).toBeVisible();
+  await page.goto("/sign-up");
+  await expect(page.getByRole("button", { name: "Continuer avec Google" })).toBeVisible();
 });

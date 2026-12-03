@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { createAuth, siteFromEnv } from "./auth";
+import { createAuth, microsoftEmailVerified, refusesSignUp, siteFromEnv } from "./auth";
+import { providersFromEnv } from "./auth-providers";
 import type { Email } from "./email";
 import { testDb } from "./test-db";
 
@@ -245,5 +246,100 @@ describe("siteFromEnv", () => {
 
   it("leaves the address to the request elsewhere", () => {
     expect(siteFromEnv({})).toEqual({ baseURL: undefined, trustedOrigins: [] });
+  });
+});
+
+// Google and Microsoft: fake keys, and only the first leg, which builds the address of
+// the provider on our side. The answer of the provider needs the real services.
+const KEYS = {
+  GOOGLE_CLIENT_ID: "id-google",
+  GOOGLE_CLIENT_SECRET: "secret-google",
+  MICROSOFT_CLIENT_ID: "id-microsoft",
+  MICROSOFT_CLIENT_SECRET: "secret-microsoft",
+};
+const ON_VERCEL = {
+  VERCEL_PROJECT_PRODUCTION_URL: "essai.vercel.app",
+  VERCEL_BRANCH_URL: "essai-git-dev.vercel.app",
+  VERCEL_URL: "essai-abc123.vercel.app",
+};
+
+async function providerAddress(provider: string, site: string, env: Record<string, string>) {
+  const auth = createAuth({ database: await testDb(), mailer: async () => {}, secret: SECRET, env });
+  const response = await auth.handler(
+    new Request(`${site}/api/auth/sign-in/social`, {
+      method: "POST",
+      headers: { origin: site, "content-type": "application/json" },
+      body: JSON.stringify({ provider, callbackURL: `${site}/account` }),
+    }),
+  );
+  return { status: response.status, body: await response.json() };
+}
+
+describe("providersFromEnv", () => {
+  it("offers a provider only with both of its keys", () => {
+    expect(providersFromEnv({})).toEqual([]);
+    expect(providersFromEnv({ GOOGLE_CLIENT_ID: "id" })).toEqual([]);
+    expect(providersFromEnv({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "s" })).toEqual(["google"]);
+    expect(providersFromEnv(KEYS)).toEqual(["google", "microsoft"]);
+  });
+});
+
+describe("Google and Microsoft", () => {
+  it("are off without their keys", async () => {
+    const { status } = await providerAddress("google", BASE, { BETTER_AUTH_URL: BASE });
+    expect(status).toBe(404);
+  });
+
+  it("send a visitor of production to the provider, back to production", async () => {
+    const { body } = await providerAddress("google", "https://essai.vercel.app", { ...KEYS, ...ON_VERCEL });
+    const url = new URL(body.url);
+    expect(url.origin).toBe("https://accounts.google.com");
+    expect(url.searchParams.get("client_id")).toBe("id-google");
+    expect(url.searchParams.get("redirect_uri")).toBe("https://essai.vercel.app/api/auth/callback/google");
+    expect(url.searchParams.get("prompt")).toBe("select_account");
+  });
+
+  it("send a visitor of the dev preview back through production (OAuth Proxy)", async () => {
+    const { body } = await providerAddress("google", "https://essai-git-dev.vercel.app", { ...KEYS, ...ON_VERCEL });
+    const url = new URL(body.url);
+    expect(url.searchParams.get("redirect_uri")).toBe("https://essai.vercel.app/api/auth/callback/google");
+    // The state carries, encrypted, what production needs to send the answer back here.
+    expect(url.searchParams.get("state")?.length).toBeGreaterThan(200);
+  });
+
+  it("send Microsoft's visitors to the endpoint of every account", async () => {
+    const { body } = await providerAddress("microsoft", "https://essai-git-dev.vercel.app", { ...KEYS, ...ON_VERCEL });
+    const url = new URL(body.url);
+    expect(url.origin + url.pathname).toBe("https://login.microsoftonline.com/common/oauth2/v2.0/authorize");
+    expect(url.searchParams.get("client_id")).toBe("id-microsoft");
+    expect(url.searchParams.get("redirect_uri")).toBe("https://essai.vercel.app/api/auth/callback/microsoft");
+  });
+});
+
+describe("microsoftEmailVerified", () => {
+  it("trusts the address when Microsoft vouches for it", () => {
+    expect(microsoftEmailVerified({ email: "ada@example.com", xms_edov: true })).toBe(true);
+    expect(microsoftEmailVerified({ email: "ada@example.com", xms_edov: "1" })).toBe(true);
+    expect(microsoftEmailVerified({ email: "ada@example.com", verified_primary_email: ["ada@example.com"] })).toBe(true);
+    expect(microsoftEmailVerified({ email: "ada@example.com", verified_secondary_email: ["ada@example.com"] })).toBe(true);
+  });
+
+  it("does not trust the email claim alone", () => {
+    expect(microsoftEmailVerified({ email: "ada@example.com" })).toBe(false);
+    expect(microsoftEmailVerified({ email: "ada@example.com", xms_edov: false })).toBe(false);
+    expect(microsoftEmailVerified({ email: "ada@example.com", verified_primary_email: ["autre@example.com"] })).toBe(false);
+  });
+});
+
+describe("refusesSignUp", () => {
+  it("refuses an account from a provider that does not vouch for the address", () => {
+    expect(refusesSignUp({ emailVerified: false }, "/callback/:id")).toBe(true);
+    expect(refusesSignUp({ emailVerified: false }, "/callback/:id/oauth-proxy")).toBe(true);
+  });
+
+  it("lets the other accounts be created", () => {
+    expect(refusesSignUp({ emailVerified: true }, "/callback/:id")).toBe(false);
+    expect(refusesSignUp({ emailVerified: true }, "/callback/:id/oauth-proxy")).toBe(false);
+    expect(refusesSignUp({ emailVerified: false }, "/sign-up/email")).toBe(false);
   });
 });

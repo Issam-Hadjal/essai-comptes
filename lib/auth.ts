@@ -2,16 +2,18 @@ import { waitUntil } from "@vercel/functions";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { oAuthProxy } from "better-auth/plugins";
 import { APP_NAME, resetPasswordEmail, verificationEmail } from "./auth-emails";
+import { providersFromEnv } from "./auth-providers";
 import { PASSWORD_MIN_LENGTH } from "./auth-ui";
 import { db, type Database } from "./db";
 import { mailer, type Mailer } from "./email";
 import * as schema from "./schema";
 
 // The accounts, with Better Auth: email and password, the address verified before the
-// first sign-in, the forgotten password, and a rate limit kept in the database. Its
-// routes live under /api/auth (app/api/auth/[...all]/route.ts). See Accounts in
-// AGENTS.md.
+// first sign-in, the forgotten password, Google and Microsoft when the project has their
+// keys, and a rate limit kept in the database. Its routes live under /api/auth
+// (app/api/auth/[...all]/route.ts). See Accounts in AGENTS.md.
 
 type Env = Record<string, string | undefined>;
 
@@ -36,6 +38,49 @@ export function siteFromEnv(env: Env = process.env): {
   };
 }
 
+// Microsoft vouches for an address only through its claims, asked for in the app
+// registration: xms_edov (the owner of the address's domain is verified), or the address
+// among verified_primary_email and verified_secondary_email. Its email claim alone proves
+// nothing: whoever runs a Microsoft directory can write any address there.
+export function microsoftEmailVerified(profile: Record<string, unknown>): boolean {
+  const edov = profile.xms_edov;
+  if (edov === true || edov === 1 || edov === "1" || edov === "true") return true;
+  const email = profile.email;
+  if (typeof email !== "string") return false;
+  const listed = (claim: unknown) => Array.isArray(claim) && claim.includes(email);
+  return listed(profile.verified_primary_email) || listed(profile.verified_secondary_email);
+}
+
+// A sign-in by Google or Microsoft creates an account only for an address the provider
+// vouches for: otherwise someone could open an account under an address that is not
+// theirs, and wait for its owner. Their sign-ins come back through /callback/….
+export function refusesSignUp(user: { emailVerified?: boolean | null }, path: string | undefined): boolean {
+  return Boolean(path?.startsWith("/callback/")) && !user.emailVerified;
+}
+
+// Google and Microsoft, each when the environment has its two keys (lib/auth-providers.ts).
+// Both always ask which account to use.
+function socialProviders(env: Env): BetterAuthOptions["socialProviders"] {
+  const enabled = providersFromEnv(env);
+  const google =
+    enabled.includes("google") && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+      ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, prompt: "select_account" as const }
+      : undefined;
+  const microsoft =
+    enabled.includes("microsoft") && env.MICROSOFT_CLIENT_ID && env.MICROSOFT_CLIENT_SECRET
+      ? {
+          clientId: env.MICROSOFT_CLIENT_ID,
+          clientSecret: env.MICROSOFT_CLIENT_SECRET,
+          // Personal accounts and those of every organization.
+          tenantId: "common",
+          prompt: "select_account" as const,
+          disableProfilePhoto: true,
+          mapProfileToUser: (profile: Record<string, unknown>) => ({ emailVerified: microsoftEmailVerified(profile) }),
+        }
+      : undefined;
+  return { ...(google ? { google } : {}), ...(microsoft ? { microsoft } : {}) };
+}
+
 export type AuthSetup = {
   database: Database;
   mailer: Mailer;
@@ -52,6 +97,10 @@ export function createAuth({ database, mailer: send, secret, env = process.env, 
   // The end-to-end tests sign in many times from one address: they turn the limit off.
   // Never on Vercel.
   const limited = !(env.AUTH_RATE_LIMIT === "off" && !env.VERCEL);
+  // Google and Microsoft know only the production address: on a preview, OAuth Proxy
+  // sends their answer to production, which hands the profile, encrypted with the same
+  // secret, back to the preview; the preview then opens the session in its own database.
+  const productionURL = env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined;
   return betterAuth({
     appName: APP_NAME,
     baseURL,
@@ -92,10 +141,27 @@ export function createAuth({ database, mailer: send, secret, env = process.env, 
         "/send-verification-email": { window: 60, max: 3 },
       },
     },
+    socialProviders: socialProviders(env),
+    account: {
+      accountLinking: {
+        enabled: true,
+        // No provider is trusted by its name alone: Google or Microsoft joins an existing
+        // account only when it vouches for the address, and only if that account's
+        // address is verified too.
+        trustedProviders: [],
+      },
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user, context) => (refusesSignUp(user, context?.path) ? false : undefined),
+        },
+      },
+    },
     advanced: background ? { backgroundTasks: { handler: background } } : {},
     telemetry: { enabled: false },
-    // Server Actions that sign out set their cookies through it; it stays last.
-    plugins: [nextCookies()],
+    // Server Actions that sign out set their cookies through nextCookies: it stays last.
+    plugins: [oAuthProxy({ productionURL }), nextCookies()],
   });
 }
 

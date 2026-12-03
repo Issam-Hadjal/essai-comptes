@@ -22,6 +22,9 @@ BETTER_AUTH_URL=http://localhost:3000 BETTER_AUTH_SECRET=essai-local-0123456789a
   MAIL_DIR=/tmp/essai-comptes-mails node scripts/e2e-server.mjs
 ```
 
+Les boutons « Continuer avec Google » et « Continuer avec Microsoft » n’apparaissent qu’avec les clés
+de ces services, qui ne vivent que chez Vercel : en local, ils restent cachés.
+
 Les tests :
 
 ```bash

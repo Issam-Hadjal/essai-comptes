@@ -30,12 +30,17 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
     // Fixed test values, not secrets: the accounts run on this address, keep their
-    // emails as files, and do not limit the many sign-ins of the tests.
+    // emails as files, and do not limit the many sign-ins of the tests. The provider
+    // keys are fake: their buttons show, and no test presses them.
     env: {
       BETTER_AUTH_URL: `http://localhost:${port}`,
       BETTER_AUTH_SECRET: "secret-de-test-des-comptes-e2e-0123456789-abcdef",
       MAIL_DIR: mailDir,
       AUTH_RATE_LIMIT: "off",
+      GOOGLE_CLIENT_ID: "e2e-google-client-id",
+      GOOGLE_CLIENT_SECRET: "e2e-google-client-secret",
+      MICROSOFT_CLIENT_ID: "e2e-microsoft-client-id",
+      MICROSOFT_CLIENT_SECRET: "e2e-microsoft-client-secret",
     },
   },
 });

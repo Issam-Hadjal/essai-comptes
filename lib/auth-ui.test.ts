@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorMessage, safeNext, signInPath } from "./auth-ui";
+import { OAUTH_FAILED, PROVIDERS, errorMessage, oauthErrorMessage, safeNext, signInPath } from "./auth-ui";
 
 describe("safeNext", () => {
   it("keeps a path of this site", () => {
@@ -37,5 +37,29 @@ describe("errorMessage", () => {
   it("has a general message for the rest", () => {
     expect(errorMessage({ code: "SOMETHING_NEW" })).toBe("Une erreur est survenue. Réessayez dans un instant.");
     expect(errorMessage(null)).toBe("Une erreur est survenue. Réessayez dans un instant.");
+  });
+});
+
+describe("oauthErrorMessage", () => {
+  it("says nothing without an error", () => {
+    expect(oauthErrorMessage(null)).toBeNull();
+    expect(oauthErrorMessage("")).toBeNull();
+  });
+
+  it("explains the failures a member can meet with Google or Microsoft", () => {
+    expect(oauthErrorMessage("account_not_linked")).toContain("Un compte existe déjà avec cette adresse");
+    expect(oauthErrorMessage("unable_to_create_user")).toContain("ne garantit pas votre adresse");
+    expect(oauthErrorMessage("email_not_found")).toContain("ne nous a pas transmis votre adresse");
+    expect(oauthErrorMessage("access_denied")).toBe("La connexion a été annulée.");
+  });
+
+  it("has a general message for the rest", () => {
+    expect(oauthErrorMessage("state_mismatch")).toBe(OAUTH_FAILED);
+  });
+});
+
+describe("PROVIDERS", () => {
+  it("names the providers as their buttons show them", () => {
+    expect(PROVIDERS).toEqual({ google: "Google", microsoft: "Microsoft" });
   });
 });

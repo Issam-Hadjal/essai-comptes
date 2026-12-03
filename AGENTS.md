@@ -19,8 +19,8 @@ the pipeline, and deleted once the accounts kit is in kickoff.
   accessibility tests.
 - Storage: Postgres on Neon through Drizzle ORM 0.45 and `pg`; PGlite in the tests:
   see Storage.
-- Accounts: Better Auth 1.7, email and password, with emails sent by Resend: see
-  Accounts.
+- Accounts: Better Auth 1.7, email and password, Google and Microsoft, with emails
+  sent by Resend: see Accounts.
 - Fonts come from the `geist` package and ship with the page. Never
   `next/font/google`: it fetches from Google at build time.
 - Next.js has changed since your training data. When `node_modules/` is
@@ -156,6 +156,7 @@ Neon: they run on PGlite, a real Postgres inside the test process.
 ## Accounts
 Members sign up with an email address and a password, verify the address through an
 email before their first sign-in, and reset a forgotten password through an email.
+They can also continue with Google or Microsoft, when the project has their keys.
 Better Auth 1.7 runs inside the application, on the project's database; Resend sends
 the emails. The interface and the emails address the member with "vous".
 
@@ -164,6 +165,25 @@ the emails. The interface and the emails address the member with "vous".
   them from the browser through `authClient` (`lib/auth-client.ts`), where the rate
   limit applies. Calls made on the server with `auth().api` are not rate limited:
   never use them for sign-in, sign-up or the password forms.
+- Google and Microsoft are offered only where the project has their keys in Vercel:
+  `providersFromEnv()` (`lib/auth-providers.ts`) names them, and the sign-in and
+  sign-up pages show only their buttons (`components/social-sign-in.tsx`). Only the
+  production address is registered with them: on the `dev` preview, the OAuth Proxy
+  plugin sends their answer through production, which hands the profile back,
+  encrypted, to the preview and its own database.
+- A sign-in by Google or Microsoft creates an account only for an address the provider
+  vouches for (Google's verified email, Microsoft's `xms_edov` claim), and joins an
+  existing account only if that account's address is verified too (`refusesSignUp`
+  and `accountLinking` in `lib/auth.ts`). Failures come back to the sign-in page with
+  `?error=`, said in French by `oauthErrorMessage` (`lib/auth-ui.ts`).
+- `/privacy` (`app/privacy/page.tsx`), linked at the foot of every page, says what the
+  accounts keep, why, who processes it, for how long, and how to reach the owner.
+  Google asks for it before signing in the public, and the GDPR asks for it. A change
+  to what the site keeps, or to the services that process it, updates this page in
+  the same pull request.
+- A password is typed in a `PasswordInput` (`components/password-input.tsx`), whose
+  eye shows it and hides it again when the form is sent. A form that sets a password
+  asks for it twice, and compares the two before sending anything.
 - A page reads the signed-in member with `currentUser(back)` from `@/lib/current-user`,
   inside a `<Suspense>`: without a valid session, the visitor goes to the sign-in page,
   then back to `back`. A Server Action calls it too before it reads or writes a
@@ -179,8 +199,9 @@ the emails. The interface and the emails address the member with "vous".
   `lib/auth-emails.ts`. Tests never send: the unit tests give `createAuth` a mailer
   that keeps the emails in memory (`lib/auth.test.ts`), and the end-to-end tests read
   them as files (`e2e/mail.ts`), with a new address per test.
-- `lib/auth.ts`, `lib/current-user.ts`, `lib/email.ts`, `proxy.ts` and the `/api/auth`
-  route are the project's account setup: a change to them is the owner's decision.
+- `lib/auth.ts`, `lib/auth-providers.ts`, `lib/current-user.ts`, `lib/email.ts`,
+  `proxy.ts` and the `/api/auth` route are the project's account setup: a change to
+  them is the owner's decision.
 
 ## Verifying a change
 - The home page shows the title.
@@ -191,7 +212,8 @@ the emails. The interface and the emails address the member with "vous".
 - `npm run test:e2e` renders every page in a real browser and checks its
   accessibility.
 - Signing up, verifying the address through the email, signing in and resetting the
-  password still work on the `dev` preview.
+  password still work on the `dev` preview, and so does continuing with Google and
+  Microsoft when the project has their keys.
 
 ## Do not touch
 - Generated, never edited by hand, never committed: `.next/`, `node_modules/`,
@@ -210,7 +232,11 @@ tests run on PGlite and need none.
 emails: the owner sets them in Vercel, for production and the previews, and nobody
 reads them back. The tests use fixed test values instead (`lib/auth.test.ts`,
 `playwright.config.ts`). `MAIL_FROM` replaces Resend's test sender once a domain of
-the owner is verified in Resend. Adding another variable is a change of its own:
+the owner is verified in Resend. `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+`MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET` are the keys of the project's
+registrations with Google and Microsoft, set the same way; the Microsoft secret
+expires (24 months at most), and the owner renews it before its date. Adding another
+variable is a change of its own:
 its value would live in the Vercel project, and `.env.example` would list its name
 with an empty value.
 

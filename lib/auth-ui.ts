@@ -34,3 +34,28 @@ export function errorMessage(error: AuthError): string {
   if (error?.code && MESSAGES[error.code]) return MESSAGES[error.code];
   return "Une erreur est survenue. Réessayez dans un instant.";
 }
+
+// The sign-in providers the account pages can offer, with the name they show.
+export const PROVIDERS = { google: "Google", microsoft: "Microsoft" } as const;
+export type Provider = keyof typeof PROVIDERS;
+
+export const PASSWORDS_DIFFER = "Les deux mots de passe ne correspondent pas.";
+
+export const OAUTH_FAILED = "La connexion n’a pas abouti. Réessayez dans un instant.";
+
+// A sign-in by Google or Microsoft that failed comes back to the sign-in page with
+// ?error=<code>, a code of Better Auth.
+const OAUTH_MESSAGES: Record<string, string> = {
+  account_not_linked:
+    "Un compte existe déjà avec cette adresse. Connectez-vous avec votre mot de passe ; si vous n’avez pas encore confirmé votre adresse, faites-le d’abord.",
+  unable_to_create_user:
+    "Ce service ne garantit pas votre adresse e-mail : créez plutôt votre compte avec votre adresse et un mot de passe.",
+  email_not_found:
+    "Ce service ne nous a pas transmis votre adresse e-mail : créez plutôt votre compte avec votre adresse et un mot de passe.",
+  access_denied: "La connexion a été annulée.",
+};
+
+export function oauthErrorMessage(code: string | null | undefined): string | null {
+  if (!code) return null;
+  return OAUTH_MESSAGES[code] ?? OAUTH_FAILED;
+}
