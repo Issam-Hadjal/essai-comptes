@@ -299,12 +299,12 @@ describe("Google and Microsoft", () => {
     expect(url.searchParams.get("prompt")).toBe("select_account");
   });
 
-  it("send a visitor of the dev preview back through production (OAuth Proxy)", async () => {
+  it("send a visitor of the dev preview back to the preview, with a short state", async () => {
     const { body } = await providerAddress("google", "https://essai-git-dev.vercel.app", { ...KEYS, ...ON_VERCEL });
     const url = new URL(body.url);
-    expect(url.searchParams.get("redirect_uri")).toBe("https://essai.vercel.app/api/auth/callback/google");
-    // The state carries, encrypted, what production needs to send the answer back here.
-    expect(url.searchParams.get("state")?.length).toBeGreaterThan(200);
+    expect(url.searchParams.get("redirect_uri")).toBe("https://essai-git-dev.vercel.app/api/auth/callback/google");
+    // Google refuses an address with a state of a few thousand characters.
+    expect(url.searchParams.get("state")?.length).toBeLessThan(100);
   });
 
   it("send Microsoft's visitors to the endpoint of every account", async () => {
@@ -312,7 +312,7 @@ describe("Google and Microsoft", () => {
     const url = new URL(body.url);
     expect(url.origin + url.pathname).toBe("https://login.microsoftonline.com/common/oauth2/v2.0/authorize");
     expect(url.searchParams.get("client_id")).toBe("id-microsoft");
-    expect(url.searchParams.get("redirect_uri")).toBe("https://essai.vercel.app/api/auth/callback/microsoft");
+    expect(url.searchParams.get("redirect_uri")).toBe("https://essai-git-dev.vercel.app/api/auth/callback/microsoft");
   });
 });
 
@@ -334,12 +334,10 @@ describe("microsoftEmailVerified", () => {
 describe("refusesSignUp", () => {
   it("refuses an account from a provider that does not vouch for the address", () => {
     expect(refusesSignUp({ emailVerified: false }, "/callback/:id")).toBe(true);
-    expect(refusesSignUp({ emailVerified: false }, "/callback/:id/oauth-proxy")).toBe(true);
   });
 
   it("lets the other accounts be created", () => {
     expect(refusesSignUp({ emailVerified: true }, "/callback/:id")).toBe(false);
-    expect(refusesSignUp({ emailVerified: true }, "/callback/:id/oauth-proxy")).toBe(false);
     expect(refusesSignUp({ emailVerified: false }, "/sign-up/email")).toBe(false);
   });
 });

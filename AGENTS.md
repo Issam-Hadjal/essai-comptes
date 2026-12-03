@@ -167,10 +167,10 @@ the emails. The interface and the emails address the member with "vous".
   never use them for sign-in, sign-up or the password forms.
 - Google and Microsoft are offered only where the project has their keys in Vercel:
   `providersFromEnv()` (`lib/auth-providers.ts`) names them, and the sign-in and
-  sign-up pages show only their buttons (`components/social-sign-in.tsx`). Only the
-  production address is registered with them: on the `dev` preview, the OAuth Proxy
-  plugin sends their answer through production, which hands the profile back,
-  encrypted, to the preview and its own database.
+  sign-up pages show only their buttons (`components/social-sign-in.tsx`). Two return
+  addresses are registered with them, production's and the `dev` preview's branch
+  address: their answer comes back where the sign-in started, to its own database. A
+  sign-in started from any other address is refused by the provider.
 - A sign-in by Google or Microsoft creates an account only for an address the provider
   vouches for (Google's verified email, Microsoft's `xms_edov` claim), and joins an
   existing account only if that account's address is verified too (`refusesSignUp`

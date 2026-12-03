@@ -8,8 +8,6 @@ import { OAUTH_FAILED, PROVIDERS, type Provider } from "@/lib/auth-ui";
 // « Continuer avec Google » and « Continuer avec Microsoft », for the providers whose
 // keys this environment has (lib/auth-providers.ts). Better Auth sends the visitor to the
 // provider, then back to `next`; a failure comes back to the sign-in page with ?error=…
-// The addresses are absolute: on a preview, the provider's answer first goes through
-// production (OAuth Proxy, lib/auth.ts), which sends it back here.
 export function SocialSignIn({ providers, next }: { providers: Provider[]; next: string }) {
   const [pending, setPending] = useState<Provider | null>(null);
   const [failed, setFailed] = useState(false);
@@ -19,12 +17,10 @@ export function SocialSignIn({ providers, next }: { providers: Provider[]; next:
   async function continueWith(provider: Provider) {
     setPending(provider);
     setFailed(false);
-    const here = window.location.origin;
     const { error } = await authClient.signIn.social({
       provider,
-      callbackURL: `${here}${next}`,
-      newUserCallbackURL: `${here}${next}`,
-      errorCallbackURL: `${here}/sign-in?next=${encodeURIComponent(next)}`,
+      callbackURL: next,
+      errorCallbackURL: `/sign-in?next=${encodeURIComponent(next)}`,
     });
     if (error) {
       setPending(null);

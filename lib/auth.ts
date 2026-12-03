@@ -2,7 +2,6 @@ import { waitUntil } from "@vercel/functions";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
-import { oAuthProxy } from "better-auth/plugins";
 import { APP_NAME, resetPasswordEmail, verificationEmail } from "./auth-emails";
 import { providersFromEnv } from "./auth-providers";
 import { PASSWORD_MIN_LENGTH } from "./auth-ui";
@@ -59,7 +58,9 @@ export function refusesSignUp(user: { emailVerified?: boolean | null }, path: st
 }
 
 // Google and Microsoft, each when the environment has its two keys (lib/auth-providers.ts).
-// Both always ask which account to use.
+// Both always ask which account to use, and send the visitor back to the address the
+// sign-in started from: production, or the dev preview's branch address. Both
+// addresses are registered with them; any other is refused by the provider.
 function socialProviders(env: Env): BetterAuthOptions["socialProviders"] {
   const enabled = providersFromEnv(env);
   const google =
@@ -97,10 +98,6 @@ export function createAuth({ database, mailer: send, secret, env = process.env, 
   // The end-to-end tests sign in many times from one address: they turn the limit off.
   // Never on Vercel.
   const limited = !(env.AUTH_RATE_LIMIT === "off" && !env.VERCEL);
-  // Google and Microsoft know only the production address: on a preview, OAuth Proxy
-  // sends their answer to production, which hands the profile, encrypted with the same
-  // secret, back to the preview; the preview then opens the session in its own database.
-  const productionURL = env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined;
   return betterAuth({
     appName: APP_NAME,
     baseURL,
@@ -160,8 +157,8 @@ export function createAuth({ database, mailer: send, secret, env = process.env, 
     },
     advanced: background ? { backgroundTasks: { handler: background } } : {},
     telemetry: { enabled: false },
-    // Server Actions that sign out set their cookies through nextCookies: it stays last.
-    plugins: [oAuthProxy({ productionURL }), nextCookies()],
+    // Server Actions that sign out set their cookies through it; it stays last.
+    plugins: [nextCookies()],
   });
 }
 
